@@ -120,14 +120,14 @@
     </div>
   </div>
   <div class="controls">
-    WASD / Setas: Mover &bull; Espaço: Pular &bull; Mouse/Clique: Atirar &bull; R: Recarregar &bull; 1-5: Trocar Arma
+    WASD / Setas: Mover &bull; Espaço: Pular &bull; Mouse/Clique: Atirar &bull; E: Abrir Baú &bull; R: Recarregar &bull; 1-5: Trocar Arma
   </div>
   <div id="overlay">
     <h1>REVOLUÇÃO BRASILEIRA</h1>
     <div class="msg">
       Você é um <b>revolucionário comunista</b> que quer derrubar o capitalismo no Brasil.<br>
-      Cenário: <b>Brasília</b>, com muita vegetação nativa do cerrado.<br><br>
-      Abra os <b>baús</b> protegidos por inimigos da <b>BOPE</b> para conseguir novas armas e munição.<br>
+      Cenário: <b>Brasília</b>, com vegetação nativa do cerrado.<br><br>
+      Abra os <b>baús</b> (perto + tecla <b>E</b>) protegidos por inimigos da <b>BOPE</b> para conseguir novas armas e munição.<br>
       O número de inimigos cresce à medida que você avança.<br><br>
       Começa com <b>Desert Eagle</b> (15 balas no pente, 5 carregadores de 25).
     </div>
@@ -153,53 +153,50 @@ const OVERLAY = document.getElementById('overlay');
 
 const W = canvas.width;
 const H = canvas.height;
-const GROUND_H = 100;          // altura do chão
+const GROUND_H = 100;
 const GRAVITY = 0.9;
 const FRICTION = 0.82;
 const PLAYER_SPEED = 4.2;
 const PLAYER_JUMP = -13.5;
-const MAX_LEVEL_W = 6000;      // largura total do cenário
+const MAX_LEVEL_W = 6000;
+const MAX_BULLETS = 120; // evita acúmulo infinito
 
-/* ---------- Áudio (Web Audio API, sem arquivos externos) ---------- */
-const AudioCtx = window.AudioContext || window.webkitAudioContext;
+/* ---------- Áudio (Web Audio API, com proteção) ---------- */
 let audioCtx = null;
-function ensureAudio(){ if(!audioCtx) audioCtx = new AudioCtx(); }
+function ensureAudio(){
+  try {
+    if(!audioCtx){
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if(Ctx) audioCtx = new Ctx();
+    }
+    if(audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  } catch(e){ audioCtx = null; }
+}
 function playTone(freq, type, dur, vol=0.1, when=0){
-  ensureAudio();
-  if(audioCtx.state === 'suspended') audioCtx.resume();
-  const t = audioCtx.currentTime + when;
-  const o = audioCtx.createOscillator();
-  const g = audioCtx.createGain();
-  o.type = type;
-  o.frequency.setValueAtTime(freq, t);
-  g.gain.setValueAtTime(vol, t);
-  g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  o.connect(g);
-  g.connect(audioCtx.destination);
-  o.start(t);
-  o.stop(t + dur);
+  try { ensureAudio(); if(!audioCtx) return; const t = audioCtx.currentTime + when; const o = audioCtx.createOscillator(); const g = audioCtx.createGain(); o.type = type; o.frequency.setValueAtTime(freq, t); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); o.connect(g); g.connect(audioCtx.destination); o.start(t); o.stop(t + dur); } catch(e){}
 }
 function sfxShoot(){ playTone(440, 'square', 0.06, 0.12); }
-function sfxShootHeavy(){ playTone(150, 'square', 0.1, 0.15); playTone(120, 'sawtooth', 0.12, 0.08); }
-function sfxJump(){ playTone(220, 'sine', 0.12, 0.1); playTone(330, 'sine', 0.08, 0.08, 0.06); }
-function sfxChest(){ playTone(600, 'sine', 0.1, 0.15); playTone(900, 'sine', 0.1, 0.15, 0.1); playTone(1200, 'sine', 0.15, 0.12, 0.2); }
-function sfxHit(){ playTone(180, 'sawtooth', 0.15, 0.2); }
-function sfxReload(){ playTone(400, 'square', 0.08, 0.1); playTone(500, 'square', 0.08, 0.1, 0.1); }
-function sfxGameOver(){ playTone(150, 'sawtooth', 0.5, 0.2); playTone(100, 'sawtooth', 0.5, 0.2, 0.3); }
-function sfxWin(){ playTone(523, 'sine', 0.2, 0.15); playTone(659, 'sine', 0.2, 0.15, 0.2); playTone(784, 'sine', 0.4, 0.2, 0.4); }
+function sfxShootHeavy(){ try{ playTone(150, 'square', 0.1, 0.15); playTone(120, 'sawtooth', 0.12, 0.08); }catch(e){} }
+function sfxJump(){ try{ playTone(220, 'sine', 0.12, 0.1); playTone(330, 'sine', 0.08, 0.08, 0.06); }catch(e){} }
+function sfxChest(){ try{ playTone(600, 'sine', 0.1, 0.15); playTone(900, 'sine', 0.1, 0.15, 0.1); playTone(1200, 'sine', 0.15, 0.12, 0.2); }catch(e){} }
+function sfxHit(){ try{ playTone(180, 'sawtooth', 0.15, 0.2); }catch(e){} }
+function sfxReload(){ try{ playTone(400, 'square', 0.08, 0.1); playTone(500, 'square', 0.08, 0.1, 0.1); }catch(e){} }
+function sfxGameOver(){ try{ playTone(150, 'sawtooth', 0.5, 0.2); playTone(100, 'sawtooth', 0.5, 0.2, 0.3); }catch(e){} }
+function sfxWin(){ try{ playTone(523, 'sine', 0.2, 0.15); playTone(659, 'sine', 0.2, 0.15, 0.2); playTone(784, 'sine', 0.4, 0.2, 0.4); }catch(e){} }
 
-/* ---------- Estado do jogo ---------- */
+/* ---------- Estado ---------- */
 let gameRunning = false;
 let cameraX = 0;
+let shake = 0;
 let frameCount = 0;
-let scrollProgress = 0;   // quantos pixels o player já avançou (usado para dificuldade)
+let scrollProgress = 0;
 let enemiesDefeated = 0;
 let chestsOpened = 0;
 
 const input = {
   left: false, right: false, up: false, down: false,
   jump: false, shoot: false, reload: false,
-  mx: 0, my: 0, shooting: false
+  mx: 0, my: 0
 };
 
 window.addEventListener('keydown', e => {
@@ -209,6 +206,7 @@ window.addEventListener('keydown', e => {
   if(k==='w'||k==='arrowup'||k===' ') input.jump=true;
   if(k==='s'||k==='arrowdown') input.down=true;
   if(k==='r') input.reload=true;
+  if(k==='e') input.openChest = true;
   if(k==='1') switchWeapon('deserteagle');
   if(k==='2') switchWeapon('glock18');
   if(k==='3') switchWeapon('mp5');
@@ -221,6 +219,7 @@ window.addEventListener('keyup', e => {
   if(k==='d'||k==='arrowright') input.right=false;
   if(k==='w'||k==='arrowup'||k===' ') input.jump=false;
   if(k==='s'||k==='arrowdown') input.down=false;
+  if(k==='e') input.openChest = false;
 });
 window.addEventListener('mousedown', () => { input.shooting = true; });
 window.addEventListener('mouseup', () => { input.shooting = false; });
@@ -241,10 +240,34 @@ const WEAPONS = {
 };
 const WEAPON_ORDER = ['deserteagle','glock18','mp5','ak47','m4','g3'];
 
+function switchWeapon(key){
+  if(!player || !player.dead === false && player.dead) return;
+  if(player && player.weaponsOwned.includes(key)){
+    player.weapon = key;
+    uiUpdate();
+  }
+}
+
+/* ---------- Util ---------- */
+function rectIntersect(x1,y1,w1,h1,x2,y2,w2,h2){
+  return x1 < x2+w2 && x1+w1 > x2 && y1 < y2+h2 && y1+h1 > y2;
+}
+function uiUpdate(){
+  if(!player) return;
+  HP_EL.textContent = Math.max(0, player.hp);
+  WEAPON_EL.textContent = player.wStats.name;
+  WEAPON_EL.style.color = player.wStats.color;
+  AMMO_EL.textContent = player.curMag;
+  AMMO_RES_EL.textContent = player.curReserve;
+}
+let msgTimer = 0;
+function showMsg(m){
+  const old = WEAPON_EL.textContent;
+  WEAPON_EL.textContent = m; WEAPON_EL.style.color = '#ffd700';
+  setTimeout(()=>{ WEAPON_EL.textContent = old; WEAPON_EL.style.color = (player?player.wStats.color:'#fff'); }, 2200);
+}
+
 /* ---------- Classes ---------- */
-
-class Vec { constructor(x,y){this.x=x;this.y=y;} }
-
 class Player {
   constructor(){
     this.reset();
@@ -254,21 +277,23 @@ class Player {
     this.w = 34; this.h = 58;
     this.vx = 0; this.vy = 0;
     this.grounded = false;
-    this.facing = 1; // 1 right, -1 left
+    this.facing = 1;
     this.hp = 100; this.maxHp = 100;
     this.invuln = 0;
     this.weapon = 'deserteagle';
     this.weaponsOwned = ['deserteagle'];
-    this.ammo = {};
-    for(const k of Object.keys(WEAPONS)) this.ammo[k] = WEAPONS[k].reserve;
-    this.ammo['deserteagle'] = 15; // começa com 15 no pente (magazine cheio), reserve separado
-    this.mag = {};
-    for(const k of Object.keys(WEAPONS)) this.mag[k] = WEAPONS[k].mag;
+    this.ammo = {}; this.mag = {};
+    for(const k of Object.keys(WEAPONS)){
+      this.ammo[k] = WEAPONS[k].reserve;
+      this.mag[k] = WEAPONS[k].mag;
+    }
+    this.ammo['deserteagle'] = 125;
+    this.mag['deserteagle'] = 15;
     this.lastShot = 0;
     this.recoilX = 0;
     this.dead = false;
   }
-  get wStats(){ return WEAPONS[this.weapon]; }
+  get wStats(){ return WEAPONS[this.weapon] || WEAPONS.deserteagle; }
   get curMag(){ return this.mag[this.weapon]; }
   set curMag(v){ this.mag[this.weapon]=v; }
   get curReserve(){ return this.ammo[this.weapon]; }
@@ -276,66 +301,42 @@ class Player {
 
   update(platforms){
     if(this.dead) return;
-    // movimento horizontal
     let ax = 0;
     if(input.left) ax = -PLAYER_SPEED;
     if(input.right) ax = PLAYER_SPEED;
     this.vx += ax;
     this.vx *= FRICTION;
-    // pulo
     if(input.jump && this.grounded){
       this.vy = PLAYER_JUMP;
       this.grounded = false;
       sfxJump();
     }
-    // gravidade
     this.vy += GRAVITY;
     if(this.vy > 15) this.vy = 15;
-
     this.x += this.vx;
     this.y += this.vy;
-
-    // colisão com plataformas/chão
     this.grounded = false;
     for(const p of platforms){
       if(rectIntersect(this.x, this.y, this.w, this.h, p.x, p.y, p.w, p.h)){
         if(this.vy > 0 && this.y + this.h - this.vy <= p.y + 4){
-          this.y = p.y - this.h;
-          this.vy = 0;
-          this.grounded = true;
+          this.y = p.y - this.h; this.vy = 0; this.grounded = true;
         } else if(this.vy < 0 && this.y - this.vy >= p.y + p.h - 4){
-          this.y = p.y + p.h;
-          this.vy = 0;
+          this.y = p.y + p.h; this.vy = 0;
         }
       }
     }
-    // chão do mundo (sem plataforma específica) - chão global
     const groundY = H - GROUND_H;
-    if(this.y + this.h > groundY){
-      this.y = groundY - this.h;
-      this.vy = 0;
-      this.grounded = true;
-    }
-
-    // limites do mundo
+    if(this.y + this.h > groundY){ this.y = groundY - this.h; this.vy = 0; this.grounded = true; }
     if(this.x < 0){ this.x = 0; this.vx = 0; }
     if(this.x + this.w > MAX_LEVEL_W){ this.x = MAX_LEVEL_W - this.w; this.vx = 0; }
-
-    // direção do olhar (mouse)
     const worldMx = input.mx + cameraX;
     if(worldMx > this.x + this.w/2) this.facing = 1; else this.facing = -1;
-
-    // recuo
     if(this.recoilX > 0){ this.recoilX *= 0.85; if(this.recoilX < 0.3) this.recoilX = 0; }
-
-    // atirar
     if(input.shooting){
       const now = Date.now();
-      if(now - this.lastShot > this.wStats.fireRate && this.curMag > 0){
-        this.shoot();
-        this.lastShot = now;
-      } else if(this.curMag <= 0 && this.curReserve > 0){
-        this.reloadWeapon();
+      if(now - this.lastShot > this.wStats.fireRate){
+        if(this.curMag > 0){ this.shoot(); this.lastShot = now; }
+        else if(this.curReserve > 0){ this.reloadWeapon(); }
       }
     }
     if(input.reload && this.curReserve > 0 && this.curMag < this.wStats.mag){
@@ -343,45 +344,38 @@ class Player {
     }
     if(this.invuln > 0) this.invuln--;
   }
-
   shoot(){
     if(this.curMag <= 0) return;
     const w = this.wStats;
     this.curMag--;
     this.recoilX = w.recoil;
-    // criar bala
     const sx = this.x + this.w/2 + (this.facing>0 ? this.w-6 : -6);
     const sy = this.y + 22;
-    const angle = Math.atan2((input.my + cameraY()) - sy, (input.mx + cameraX) - sx);
+    const angle = Math.atan2(input.my - sy, input.mx - sx);
     const spread = (Math.random()-0.5) * w.spread;
-    const speed = w.bulletSpeed;
-    bullets.push(new Bullet(sx, sy, angle + spread, speed, w.dmg, w.color, 'player'));
-    // recuo na câmera
+    if(bullets.length < MAX_BULLETS){
+      bullets.push(new Bullet(sx, sy, angle + spread, w.bulletSpeed, w.dmg, w.color, 'player'));
+    }
     cameraShake(4);
     sfx(w.auto ? 'shoot' : 'shootHeavy');
   }
-
   reloadWeapon(){
     const w = this.wStats;
     if(this.curReserve <= 0 || this.curMag >= w.mag) return;
     const need = w.mag - this.curMag;
-    const have = this.curReserve;
-    const take = Math.min(need, have);
+    const take = Math.min(need, this.curReserve);
     this.curMag += take;
     this.curReserve -= take;
     this.lastShot = Date.now() + w.reloadTime;
     sfxReload();
   }
-
   takeDmg(dmg){
     if(this.invuln > 0 || this.dead) return;
-    this.hp -= dmg;
-    this.invuln = 60;
+    this.hp -= dmg; this.invuln = 60;
     if(this.hp <= 0){ this.hp = 0; this.dead = true; gameOver(); }
     uiUpdate();
     sfxHit();
   }
-
   draw(){
     if(this.dead) return;
     const cx = this.x - cameraX;
@@ -391,19 +385,13 @@ class Player {
     ctx.translate(cx, cy);
     ctx.translate(this.w/2, this.h/2);
     if(this.facing < 0) ctx.scale(-1, 1);
-    // corpo (revolucionário: vermelho, boina vermelha)
-    ctx.fillStyle = '#c0392b'; ctx.fillRect(-14, -10, 28, 24); // tronco
-    ctx.fillStyle = '#2c3e50'; ctx.fillRect(-10, 14, 20, 30);  // pernas
-    ctx.fillStyle = '#e67e22'; ctx.fillRect(-16, -26, 32, 20); // cabeça/boina (tom de pele)
-    ctx.fillStyle = '#c0392b'; ctx.fillRect(-12, -24, 28, 6);  // boina vermelha
-    // braço atirando
-    ctx.fillStyle = '#e67e22';
-    ctx.fillRect(this.facing>0 ? 14 : -20, 0, 14, 8);
-    // cinto/faixa vermelha
+    ctx.fillStyle = '#c0392b'; ctx.fillRect(-14, -10, 28, 24);
+    ctx.fillStyle = '#2c3e50'; ctx.fillRect(-10, 14, 20, 30);
+    ctx.fillStyle = '#e67e22'; ctx.fillRect(-16, -26, 32, 20);
+    ctx.fillStyle = '#c0392b'; ctx.fillRect(-12, -24, 28, 6);
+    ctx.fillStyle = '#e67e22'; ctx.fillRect(this.facing>0 ? 14 : -20, 0, 14, 8);
     ctx.fillStyle = '#8b0000'; ctx.fillRect(-14, -4, 28, 4);
-    // recuperar escala
     ctx.restore();
-    // vida acima do player
     ctx.fillStyle = '#333'; ctx.fillRect(cx-22, cy-22, 44, 5);
     ctx.fillStyle = '#00ff00'; ctx.fillRect(cx-22, cy-22, 44*(this.hp/this.maxHp), 5);
   }
@@ -419,7 +407,7 @@ class Enemy {
     this.hp = 70; this.maxHp = 70;
     this.invuln = 0;
     this.dead = false;
-    this.weapon = weapon; // 'glock19' ou 'mp5'
+    this.weapon = weapon;
     this.stats = weapon === 'mp5' ? {dmg:14, fireRate:700, spread:0.12, bulletSpeed:15} : {dmg:18, fireRate:1100, spread:0.15, bulletSpeed:13};
     this.lastShot = 0;
     this.patrolDir = 1;
@@ -432,17 +420,12 @@ class Enemy {
     const dx = player.x - this.x;
     const dist = Math.abs(dx);
     const inRange = dist < 420;
-    // persegue se o player estiver perto e na mesma altura aproximada
-    if(inRange && Math.abs(player.y - this.y) < 300){
-      this.chase = true; this.chaseTimer = 120;
-    }
+    if(inRange && Math.abs(player.y - this.y) < 300){ this.chase = true; this.chaseTimer = 120; }
     if(this.chaseTimer > 0){ this.chaseTimer--; if(this.chaseTimer===0) this.chase = false; }
-
     if(this.chase && dist > 45){
       this.vx = (dx > 0 ? 1 : -1) * 2.6;
       this.facing = dx > 0 ? 1 : -1;
     } else {
-      // patrulha
       this.vx = this.patrolDir * 1.4;
       if(Math.abs(this.x - this.patrolX) > 150) this.patrolDir *= -1;
       if(Math.abs(dx) < 260) this.facing = dx > 0 ? 1 : -1;
@@ -453,16 +436,12 @@ class Enemy {
     this.grounded = false;
     for(const p of platforms){
       if(rectIntersect(this.x, this.y, this.w, this.h, p.x, p.y, p.w, p.h)){
-        if(this.vy > 0 && this.y + this.h - this.vy <= p.y + 4){
-          this.y = p.y - this.h; this.vy = 0; this.grounded = true;
-        } else if(this.vy < 0 && this.y - this.vy >= p.y + p.h - 4){
-          this.y = p.y + p.h; this.vy = 0;
-        }
+        if(this.vy > 0 && this.y + this.h - this.vy <= p.y + 4){ this.y = p.y - this.h; this.vy = 0; this.grounded = true; }
+        else if(this.vy < 0 && this.y - this.vy >= p.y + p.h - 4){ this.y = p.y + p.h; this.vy = 0; }
       }
     }
     const groundY = H - GROUND_H;
     if(this.y + this.h > groundY){ this.y = groundY - this.h; this.vy = 0; this.grounded = true; }
-    // atirar
     if(this.chase && dist < 340 && dist > 20){
       const now = Date.now();
       if(now - this.lastShot > this.stats.fireRate){
@@ -471,7 +450,9 @@ class Enemy {
         const sy = this.y + 20;
         const angle = Math.atan2(player.y + player.h/2 - sy, player.x + player.w/2 - sx);
         const spread = (Math.random()-0.5)*this.stats.spread;
-        bullets.push(new Bullet(sx, sy, angle + spread, this.stats.bulletSpeed, this.stats.dmg, '#ff4444', 'enemy'));
+        if(bullets.length < MAX_BULLETS){
+          bullets.push(new Bullet(sx, sy, angle + spread, this.stats.bulletSpeed, this.stats.dmg, '#ff4444', 'enemy'));
+        }
         sfxShoot();
       }
     }
@@ -489,14 +470,12 @@ class Enemy {
     ctx.save();
     ctx.translate(cx + this.w/2, cy + this.h/2);
     if(this.facing < 0) ctx.scale(-1, 1);
-    // BOPE: preto total, colete preto, capacete
-    ctx.fillStyle = '#111'; ctx.fillRect(-14, -12, 28, 24); // tronco
-    ctx.fillStyle = '#0a0a0a'; ctx.fillRect(-10, 12, 20, 30); // pernas
-    ctx.fillStyle = '#222'; ctx.fillRect(-14, -4, 28, 6); // colete
-    ctx.fillStyle = '#e67e22'; ctx.fillRect(-14, -24, 28, 16); // cabeça
-    ctx.fillStyle = '#1a1a1a'; ctx.fillRect(-12, -22, 24, 6); // capacete
+    ctx.fillStyle = '#111'; ctx.fillRect(-14, -12, 28, 24);
+    ctx.fillStyle = '#0a0a0a'; ctx.fillRect(-10, 12, 20, 30);
+    ctx.fillStyle = '#222'; ctx.fillRect(-14, -4, 28, 6);
+    ctx.fillStyle = '#e67e22'; ctx.fillRect(-14, -24, 28, 16);
+    ctx.fillStyle = '#1a1a1a'; ctx.fillRect(-12, -22, 24, 6);
     ctx.restore();
-    // vida acima
     ctx.fillStyle = '#333'; ctx.fillRect(cx-18, cy-20, 36, 4);
     ctx.fillStyle = '#ff4444'; ctx.fillRect(cx-18, cy-20, 36*(this.hp/this.maxHp), 4);
   }
@@ -515,7 +494,6 @@ class Bullet {
     this.x += this.vx; this.y += this.vy;
     this.life--;
     if(this.life <= 0) this.dead = true;
-    // colisão com plataformas
     for(const p of platforms){
       if(rectIntersect(this.x, this.y, 4, 4, p.x, p.y, p.w, p.h)){ this.dead = true; return; }
     }
@@ -527,7 +505,6 @@ class Bullet {
     if(this.dead) return;
     ctx.fillStyle = this.color;
     ctx.fillRect(this.x - cameraX, this.y, 5, 5);
-    // brilho
     ctx.fillStyle = '#fff'; ctx.fillRect(this.x - cameraX + 1, this.y + 1, 2, 2);
   }
 }
@@ -537,20 +514,19 @@ class Chest {
     this.x = x; this.y = y;
     this.w = 40; this.h = 30;
     this.opened = false;
-    this.level = level; // quantos inimigos protegem
+    this.level = level;
   }
   update(player){
-    if(this.opened) return;
-    if(rectIntersect(this.x, this.y, this.w, this.h, player.x, player.y, player.w, player.h) && input.shooting){
-      // precisa estar perto e apertar atirar (ou pode ser auto ao tocar) -> usamos tecla E ou toque com shoot
+    if(this.opened || !player) return;
+    if(input.openChest && rectIntersect(this.x, this.y, this.w, this.h, player.x, player.y, player.w, player.h)){
       this.open(player);
     }
   }
   open(player){
+    if(this.opened) return;
     this.opened = true;
     chestsOpened++;
     sfxChest();
-    // solta arma aleatória não possuída + munição
     const missing = WEAPON_ORDER.filter(w => !player.weaponsOwned.includes(w));
     let gift = null;
     if(missing.length > 0) gift = missing[Math.floor(Math.random()*missing.length)];
@@ -558,9 +534,8 @@ class Chest {
       player.weaponsOwned.push(gift);
       player.ammo[gift] = WEAPONS[gift].reserve;
       player.mag[gift] = WEAPONS[gift].mag;
-      showMsg(`Baú aberto! Arma obtida: ${WEAPONS[gift].name} + ${WEAPONS[gift].reserve} munição`);
+      showMsg('Baú aberto! Arma: ' + WEAPONS[gift].name + ' + ' + WEAPONS[gift].reserve + ' munição');
     } else {
-      // já tem tudo: munição para todas
       for(const w of player.weaponsOwned){
         player.ammo[w] += Math.floor(WEAPONS[w].reserve * 0.6);
       }
@@ -574,10 +549,9 @@ class Chest {
     const cx = this.x - cameraX;
     const cy = this.y;
     if(cx < -60 || cx > W + 60) return;
-    ctx.fillStyle = '#8b4513'; ctx.fillRect(cx, cy, this.w, this.h); // madeira
-    ctx.fillStyle = '#b8860b'; ctx.fillRect(cx+8, cy+6, this.w-16, this.h-12); // detalhe dourado
-    ctx.fillStyle = '#ffd700'; ctx.fillRect(cx+16, cy+10, 8, 4); // fechadura
-    // aviso de nível acima
+    ctx.fillStyle = '#8b4513'; ctx.fillRect(cx, cy, this.w, this.h);
+    ctx.fillStyle = '#b8860b'; ctx.fillRect(cx+8, cy+6, this.w-16, this.h-12);
+    ctx.fillStyle = '#ffd700'; ctx.fillRect(cx+16, cy+10, 8, 4);
     ctx.fillStyle = '#8b0000'; ctx.fillRect(cx-4, cy-14, this.w+8, 8);
     ctx.fillStyle = '#ffd700'; ctx.fillRect(cx-4, cy-14, (this.w+8)*(Math.min(this.level,5)/5), 8);
   }
@@ -590,18 +564,17 @@ class Particle {
   }
   update(){ this.x+=this.vx; this.y+=this.vy; this.vy+=0.2; this.life--; }
   draw(){
-    ctx.fillStyle=this.color; ctx.globalAlpha=this.life/40;
+    ctx.fillStyle=this.color; ctx.globalAlpha=Math.max(0,this.life/40);
     ctx.fillRect(this.x-cameraX, this.y, 4, 4); ctx.globalAlpha=1;
   }
 }
-
 function burstParticles(x,y,color,n){
   const arr=[]; for(let i=0;i<n;i++) arr.push(new Particle(x,y,color,40)); return arr;
 }
 
-/* ---------- Mundo / Plataformas ---------- */
+/* ---------- Mundo ---------- */
 const platforms = [];
-const vegetation = []; // {x,y,w,h,tipo}
+const vegetation = [];
 const chests = [];
 const enemies = [];
 const bullets = [];
@@ -609,33 +582,25 @@ const particles = [];
 
 function buildWorld(){
   platforms.length = 0; vegetation.length = 0; chests.length = 0; enemies.length = 0; bullets.length = 0; particles.length = 0;
-  // chão principal
   platforms.push({x:0, y:H-GROUND_H, w:MAX_LEVEL_W, h:GROUND_H});
-  // algumas plataformas suspensas
   for(let i=0;i<6;i++){
     const x = 700 + i*850;
     platforms.push({x:x, y:H-220, w:220, h:24});
   }
-  // vegetação aleatória (cerrado brasileiro)
   for(let x=40; x<MAX_LEVEL_W; x+= Math.random()*120+60){
     const t = Math.random();
     if(t < 0.45){
-      // arbusto baixo
       vegetation.push({x:x, y:H-GROUND_H-30, w:50+Math.random()*40, h:30+Math.random()*20, tipo:'arbusto'});
     } else if(t < 0.75){
-      // árvore pequena (ipê/cerrado)
       vegetation.push({x:x-20, y:H-GROUND_H-80, w:60, h:80, tipo:'arvore'});
     } else {
-      // palmeira / vegetação alta
       vegetation.push({x:x-15, y:H-GROUND_H-100, w:40, h:100, tipo:'palmeira'});
     }
   }
-  // baús ao longo do caminho, inimigos crescentes
   let chestX = 500;
   let chestLevel = 1;
   while(chestX < MAX_LEVEL_W - 500){
     chests.push(new Chest(chestX, H - GROUND_H - 30, chestLevel));
-    // inimigos protegendo o baú
     for(let i=0;i<chestLevel;i++){
       const ex = chestX - 40 + i*34;
       const weap = i%2===0 ? 'glock19' : 'mp5';
@@ -646,100 +611,24 @@ function buildWorld(){
   }
 }
 
-/* ---------- Câmera ---------- */
-function cameraY(){ return 0; } // câmbia só horizontal
 function cameraShake(amt){ shake = amt; }
-let shake = 0;
 
-/* ---------- Util ---------- */
-function rectIntersect(x1,y1,w1,h1,x2,y2,w2,h2){
-  return x1 < x2+w2 && x1+w1 > x2 && y1 < y2+h2 && y1+h1 > y2;
-}
-function uiUpdate(){
-  HP_EL.textContent = Math.max(0, player.hp);
-  WEAPON_EL.textContent = player.wStats.name;
-  WEAPON_EL.style.color = player.wStats.color;
-  AMMO_EL.textContent = player.curMag;
-  AMMO_RES_EL.textContent = player.curReserve;
-}
-let msgTimer = 0;
-function showMsg(m){
-  const old = WEAPON_EL.textContent;
-  WEAPON_EL.textContent = m; WEAPON_EL.style.color = '#ffd700';
-  msgTimer = 120;
-  setTimeout(()=>{ WEAPON_EL.textContent = old; WEAPON_EL.style.color = player.wStats.color; }, 2200);
-}
-
-let player;
-let gameOverShown = false;
-let winShown = false;
-
-function startGame(){
-  OVERLAY.style.display = 'none';
-  buildWorld();
-  player = new Player();
-  cameraX = 0;
-  scrollProgress = 0; enemiesDefeated = 0; chestsOpened = 0;
-  gameOverShown = false; winShown = false;
-  gameRunning = true;
-  uiUpdate();
-  requestAnimationFrame(loop);
-}
-
-function gameOver(){
-  if(gameOverShown) return;
-  gameOverShown = true;
-  gameRunning = false;
-  sfxGameOver();
-  setTimeout(()=>{
-    OVERLAY.innerHTML = `
-      <h1 style="color:#ff4444">DERROTA</h1>
-      <div class="msg">A revolução foi contida.<br>Inimigos derrotados: <b>${enemiesDefeated}</b> &bull; Baús abertos: <b>${chestsOpened}</b></div>
-      <button onclick="startGame()">TENTAR NOVAMENTE</button>
-    `;
-    OVERLAY.style.display = 'flex';
-  }, 400);
-}
-
-function checkWin(){
-  if(player.x + player.w >= MAX_LEVEL_W - 100 && !winShown){
-    winShown = true;
-    gameRunning = false;
-    sfxWin();
-    setTimeout(()=>{
-      OVERLAY.innerHTML = `
-        <h1 style="color:#ffd700">VITÓRIA DA REVOLUÇÃO</h1>
-        <div class="msg">O capitalismo foi derrubado em Brasília!<br>Inimigos derrotados: <b>${enemiesDefeated}</b> &bull; Baús abertos: <b>${chestsOpened}</b></div>
-        <button onclick="startGame()">JOGAR NOVAMENTE</button>
-      `;
-      OVERLAY.style.display = 'flex';
-    }, 400);
-  }
-}
-
-/* ---------- Desenho do cenário (Brasília + cerrado) ---------- */
+/* ---------- Desenho ---------- */
 function drawBackground(){
-  // céu já é o background do canvas
-  // Sol
   ctx.fillStyle = 'rgba(255,220,120,0.35)';
   ctx.beginPath(); ctx.arc(120 - cameraX*0.15, 90, 50, 0, Math.PI*2); ctx.fill();
-
-  // Silhueta de Brasília ao fundo (arquitetura modernista)
   ctx.fillStyle = '#c9d6df';
   const bx = -cameraX * 0.35;
-  // Catedral de Brasília (hiperbolóide - torres)
   for(let i=0;i<3;i++){
     const cx = bx + 520 + i*90;
     ctx.beginPath(); ctx.moveTo(cx, H-GROUND_H); ctx.lineTo(cx-22, H-260); ctx.lineTo(cx+22, H-260); ctx.closePath(); ctx.fill();
   }
   ctx.fillStyle = '#bdc3c7';
-  ctx.fillRect(bx+470, H-300, 100, 60); // cúpula do congresso (simplificada)
-  // Palácio do Planalto
+  ctx.fillRect(bx+470, H-300, 100, 60);
   ctx.fillStyle = '#c9d6df';
   ctx.fillRect(bx+780, H-GROUND_H, 90, 150);
   ctx.fillStyle = '#bdc3c7';
   ctx.fillRect(bx+785, H-GROUND_H-30, 80, 30);
-  // Edifícios vários
   for(let i=0;i<6;i++){
     const cx = bx + 1200 + i*160;
     const h = 90 + Math.random()*120;
@@ -751,26 +640,18 @@ function drawBackground(){
     }
   }
 }
-
 function drawGroundAndVegetation(){
   const groundY = H - GROUND_H;
-  // chão
   ctx.fillStyle = '#5d4037'; ctx.fillRect(-cameraX, groundY, MAX_LEVEL_W, GROUND_H);
-  ctx.fillStyle = '#3e2723'; ctx.fillRect(-cameraX, groundY, MAX_LEVEL_W, 10); // faixa superior
-  // detecção do solo (borda)
+  ctx.fillStyle = '#3e2723'; ctx.fillRect(-cameraX, groundY, MAX_LEVEL_W, 10);
   ctx.fillStyle = '#4e342e'; ctx.fillRect(-cameraX, groundY-2, MAX_LEVEL_W, 2);
-
-  // vegetação (desenho atrás do chão, árvores altas atrás, arbustos na frente)
-  // desenhamos árvores com deslocamento parallax leve
   for(const v of vegetation){
-    const parallax = v.tipo === 'arvore' || v.tipo === 'palmeira' ? 0.5 : 1.0;
+    const parallax = (v.tipo === 'arvore' || v.tipo === 'palmeira') ? 0.5 : 1.0;
     const cx = v.x - cameraX*parallax;
     if(cx < -120 || cx > W + 120) continue;
     const cy = groundY - (v.tipo === 'arvore' ? 90 : v.tipo === 'palmeira' ? 100 : 30);
     if(v.tipo === 'arvore'){
-      // tronco
       ctx.fillStyle = '#5d4037'; ctx.fillRect(cx+18, cy+50, 16, 30);
-      // copa (ipê - verde escuro com flores roxas)
       ctx.fillStyle = '#2e7d32'; ctx.beginPath(); ctx.arc(cx+26, cy+30, 26, 0, Math.PI*2); ctx.fill();
       ctx.fillStyle = '#7e57c2'; ctx.beginPath(); ctx.arc(cx+26, cy+26, 14, 0, Math.PI*2); ctx.fill();
     } else if(v.tipo === 'palmeira'){
@@ -779,24 +660,21 @@ function drawGroundAndVegetation(){
       for(let a=0;a<6;a++){
         const ang = (a/6)*Math.PI;
         ctx.beginPath(); ctx.moveTo(cx+17, cy+40);
-        ctx.lineTo(cx+17+Math.cos(ang)*26, cy+40+Math.sin(ang)*14); ctx.strokeStyle='#1b5e20'; ctx.lineWidth=5; ctx.stroke();
+        ctx.lineTo(cx+17+Math.cos(ang)*26, cy+40+Math.sin(ang)*14);
+        ctx.strokeStyle='#1b5e20'; ctx.lineWidth=5; ctx.stroke();
       }
     } else {
-      // arbusto
       ctx.fillStyle = '#33691e'; ctx.beginPath(); ctx.arc(cx+v.w/2, cy+v.h/2, v.w/2, 0, Math.PI*2); ctx.fill();
       ctx.fillStyle = '#558b2f'; ctx.beginPath(); ctx.arc(cx+v.w/2-10, cy+v.h/2-5, v.w/2.5, 0, Math.PI*2); ctx.fill();
     }
   }
-  // grama alta no chão
   ctx.fillStyle = '#33691e';
   for(let x=-cameraX; x<MAX_LEVEL_W; x+=14){
     if(Math.random() > 0.55) continue;
-    const hx = x;
     const hh = 8 + Math.random()*14;
-    ctx.fillRect(hx, groundY - hh, 4, hh);
+    ctx.fillRect(x, groundY - hh, 4, hh);
   }
 }
-
 function drawEntities(){
   for(const p of platforms){
     ctx.fillStyle = '#3e2723'; ctx.fillRect(p.x - cameraX, p.y, p.w, p.h);
@@ -806,46 +684,40 @@ function drawEntities(){
   for(const e of enemies) e.draw();
   for(const b of bullets) b.draw();
   for(const p of particles) p.draw();
-  player.draw();
+  if(player) player.draw();
 }
 
+/* ---------- Update ---------- */
 function updateEntities(){
+  if(!player) return;
   player.update(platforms);
-  // câmera segue o player
   const targetCam = player.x - W/2 + player.w/2;
   cameraX += (targetCam - cameraX) * 0.12;
   if(cameraX < 0) cameraX = 0;
   if(cameraX > MAX_LEVEL_W - W) cameraX = MAX_LEVEL_W - W;
   scrollProgress = Math.max(scrollProgress, player.x);
-
   for(const e of enemies) e.update(platforms, player);
   for(const c of chests) c.update(player);
   for(let i=bullets.length-1;i>=0;i--){
     const b = bullets[i];
     b.update(platforms);
-    // colisão bala com player
     if(b.owner === 'enemy' && !b.dead && rectIntersect(b.x,b.y,4,4, player.x,player.y,player.w,player.h)){
-      b.dead = true; player.takeDmg(b.dmg); particles.push(...burstParticles(b.x - cameraX, b.y, '#ff4444', 6));
+      b.dead = true; player.takeDmg(b.dmg);
+      particles.push(...burstParticles(b.x - cameraX, b.y, '#ff4444', 6));
     }
-    // colisão bala com inimigos
     if(b.owner === 'player' && !b.dead){
       for(const e of enemies){
         if(!e.dead && rectIntersect(b.x,b.y,4,4, e.x,e.y,e.w,e.h)){
-          b.dead = true; e.takeDmg(b.dmg); particles.push(...burstParticles(e.x - cameraX, e.y, '#fff', 5));
+          b.dead = true; e.takeDmg(b.dmg);
+          particles.push(...burstParticles(e.x - cameraX, e.y, '#fff', 5));
           break;
         }
       }
     }
-    // colisão bala com baú (destrói? não, só abrir com o player perto)
   }
-  // remove inimigos mortos
   for(let i=enemies.length-1;i>=0;i--) if(enemies[i].dead) enemies.splice(i,1);
-  // remove partículas mortas
   for(let i=particles.length-1;i>=0;i--){ particles[i].update(); if(particles[i].life<=0) particles.splice(i,1); }
-  // remove balas mortas
   for(let i=bullets.length-1;i>=0;i--) if(bullets[i].dead) bullets.splice(i,1);
-
-  // spawn contínuo de inimigos conforme avança (dificuldade crescente)
   if(frameCount % 500 === 0){
     const nx = player.x + W + 120 + Math.random()*300;
     const level = Math.min(1 + Math.floor(scrollProgress/1200), 6);
@@ -854,31 +726,77 @@ function updateEntities(){
       enemies.push(new Enemy(nx + i*38, H - GROUND_H - 56, i%2===0?'glock19':'mp5'));
     }
   }
-
   checkWin();
   frameCount++;
 }
 
-function drawOverlayGame(){
-  // nada especial, overlay só aparece no início/fim
+let player = null;
+let gameOverShown = false;
+let winShown = false;
+
+function startGame(){
+  try{
+    OVERLAY.style.display = 'none';
+    buildWorld();
+    player = new Player();
+    cameraX = 0; shake = 0;
+    scrollProgress = 0; enemiesDefeated = 0; chestsOpened = 0;
+    gameOverShown = false; winShown = false;
+    gameRunning = true;
+    uiUpdate();
+    ensureAudio();
+    requestAnimationFrame(loop);
+  }catch(e){
+    console.error('Erro ao iniciar jogo:', e);
+    alert('Erro ao iniciar o jogo. Veja o console (F12).');
+  }
+}
+
+function gameOver(){
+  if(gameOverShown) return;
+  gameOverShown = true;
+  gameRunning = false;
+  sfxGameOver();
+  setTimeout(()=>{
+    OVERLAY.innerHTML = '<h1 style="color:#ff4444">DERROTA</h1><div class="msg">A revolução foi contida.<br>Inimigos derrotados: <b>'+enemiesDefeated+'</b> &bull; Baús abertos: <b>'+chestsOpened+'</b></div><button onclick="startGame()">TENTAR NOVAMENTE</button>';
+    OVERLAY.style.display = 'flex';
+  }, 400);
+}
+function checkWin(){
+  if(player && player.x + player.w >= MAX_LEVEL_W - 100 && !winShown){
+    winShown = true;
+    gameRunning = false;
+    sfxWin();
+    setTimeout(()=>{
+      OVERLAY.innerHTML = '<h1 style="color:#ffd700">VITÓRIA DA REVOLUÇÃO</h1><div class="msg">O capitalismo foi derrubado em Brasília!<br>Inimigos derrotados: <b>'+enemiesDefeated+'</b> &bull; Baús abertos: <b>'+chestsOpened+'</b></div><button onclick="startGame()">JOGAR NOVAMENTE</button>';
+      OVERLAY.style.display = 'flex';
+    }, 400);
+  }
 }
 
 function loop(){
   if(!gameRunning) return;
-  ctx.clearRect(0,0,W,H);
-  const shakeX = shake > 0 ? (Math.random()-0.5)*shake : 0;
-  if(shake > 0){ shake *= 0.9; if(shake<0.5) shake=0; }
-  ctx.save(); ctx.translate(shakeX, 0);
-  drawBackground();
-  drawGroundAndVegetation();
-  updateEntities();
-  drawEntities();
-  ctx.restore();
-  uiUpdate();
+  try{
+    ctx.clearRect(0,0,W,H);
+    const shakeX = shake > 0 ? (Math.random()-0.5)*shake : 0;
+    if(shake > 0){ shake *= 0.9; if(shake<0.5) shake=0; }
+    ctx.save(); ctx.translate(shakeX, 0);
+    drawBackground();
+    drawGroundAndVegetation();
+    updateEntities();
+    drawEntities();
+    ctx.restore();
+    uiUpdate();
+  }catch(e){
+    console.error('Erro no loop do jogo:', e);
+    gameRunning = false;
+    OVERLAY.innerHTML = '<h1 style="color:#ff4444">ERRO</h1><div class="msg">O jogo encontrou um erro: '+e.message+'<br>Recarregue a página e tente novamente.</div><button onclick="location.reload()">RECARREGAR</button>';
+    OVERLAY.style.display = 'flex';
+    return;
+  }
   requestAnimationFrame(loop);
 }
 
-/* ---------- Inicial ---------- */
 uiUpdate();
 </script>
 </body>
